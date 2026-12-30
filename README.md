@@ -36,7 +36,6 @@ pi install npm:@jyfzh/pi-working-set
 - **`/review` command** — toggle the panel open or closed from anywhere in your session
 - **Side-by-side diff view** — clean before/after comparison with add/remove markers and line numbers
 - **Theme-aware syntax highlighting** — code highlights match your terminal theme
-- **Nerd Font support** — file-type icons for a better visual experience, with a built-in installer if you don't have one
 - **Vim keybindings** — navigate with `j`/`k`, `h`/`l`, and other familiar vim motions, in addition to arrow keys
 
 ## Scenarios

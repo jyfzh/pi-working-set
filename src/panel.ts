@@ -3,40 +3,6 @@ import type { Theme } from "@earendil-works/pi-coding-agent"
 
 const MAX_FILE_ROWS = 8
 
-const FILE_ICONS: Record<string, string> = {
-  ts: '\u{e8ca}', tsx: '\u{e8ca}',
-  js: '\u{e74e}', jsx: '\u{e74e}',
-  py: '\u{e73c}',
-  go: '\u{e627}',
-  rs: '\u{e7a8}',
-  java: '\u{e738}',
-  c: '\u{e61e}', h: '\u{e61e}',
-  cpp: '\u{e61d}', hpp: '\u{e61d}',
-  rb: '\u{e739}',
-  php: '\u{e73d}',
-  swift: '\u{e755}',
-  kt: '\u{e634}',
-  md: '\u{e73e}',
-  json: '\u{e60b}',
-  yml: '\u{e6a8}', yaml: '\u{e6a8}',
-  html: '\u{e736}',
-  css: '\u{e749}',
-  sh: '\u{e795}', bash: '\u{e795}',
-  lua: '\u{e620}',
-  vim: '\u{e62b}',
-  sql: '\u{e7c4}',
-  xml: '\u{e710}',
-  txt: '\u{f15c}',
-  Dockerfile: '\u{e70b}',
-  '.gitignore': '\u{f15c}',
-  '.gitconfig': '\u{f15c}',
-  '.gitmodules': '\u{f15c}',
-  '.env': '\u{f15c}',
-  '.editorconfig': '\u{f15c}',
-  Makefile: '\u{f15c}',
-  'CMakeLists.txt': '\u{f15c}',
-}
-
 export interface ReviewFile {
   path: string
   added: number
@@ -70,20 +36,6 @@ function groupFilesByDirectory(files: ReviewFile[]): FileGroup[] {
 }
 
 
-function getFileIcon(path: string): string {
-  const filename = path.split("/").pop() || ""
-
-  //edge case handle docker
-  const lowercaseFileName = filename.toLowerCase()
-  if (lowercaseFileName === "dockerfile") return FILE_ICONS["Dockerfile"]
-
-  if (FILE_ICONS[filename]) return FILE_ICONS[filename]
-
-  const ext = filename.split(".").pop()?.toLowerCase() || ""
-  return FILE_ICONS[ext] || ""
-}
-
-
 export class ReviewPanel implements Component {
   private files: ReviewFile[] = []
   private selected = 0
@@ -98,7 +50,6 @@ export class ReviewPanel implements Component {
   constructor(
     private readonly theme: Theme,
     private readonly tui: TUI,
-    private readonly hasNerdFontInstalled: boolean,
   ) { }
 
   invalidate(): void { }
@@ -180,38 +131,6 @@ export class ReviewPanel implements Component {
   render(width: number): string[] {
     const theme = this.theme
     const lines: string[] = []
-
-    const totalAdded = this.files.reduce((sum, f) => sum + f.added, 0)
-    const totalRemoved = this.files.reduce((sum, f) => sum + f.removed, 0)
-
-    const pipe = this.hasNerdFontInstalled
-      ? theme.fg("borderMuted", " │ ")
-      : theme.fg("borderMuted", " | ")
-
-    const activeDot = this.active
-      ? theme.fg("accent", " ● ")
-      : theme.fg("muted", " ○ ")
-
-    const title = theme.fg("accent", " Review Panel") + activeDot
-
-    let stats: string
-    let hints: string
-
-    if (this.files.length === 0) {
-      stats = theme.fg("muted", " No changes yet")
-      hints = theme.fg("muted", " alt+r: focus ")
-    } else {
-      stats = theme.fg("accent", ` ${this.files.length} files `) +
-        theme.fg("success", ` +${totalAdded} `) +
-        theme.fg("error", ` −${totalRemoved} `)
-
-      hints = this.active
-        ? theme.fg("muted", " ↑/↓ j/k: navigate  |  Esc: back ")
-        : theme.fg("muted", " alt+r: focus ")
-    }
-
-    const header = [title, stats, hints].join(pipe)
-    lines.push(truncateToWidth(header, width))
     lines.push(truncateToWidth(theme.fg("borderMuted", "─".repeat(width)), width))
 
     if (this.files.length === 0) {
@@ -237,25 +156,21 @@ export class ReviewPanel implements Component {
 
     for (const entry of visible) {
       if (entry.type === "dir") {
-        const dirIcon = this.hasNerdFontInstalled
-          ? theme.fg("accent", "\u{e5ff}") + " "
-          : " "
         lines.push(truncateToWidth(
-          theme.fg("dim", "  " + dirIcon + entry.directory + "/"),
+          theme.fg("dim", "  " + entry.directory + "/"),
           width
         ))
       } else {
         const highlighted = this.active && entry.fileIdx === this.selected
         const marker = entry.fileIdx === this.selected ? "▸" : " "
-        let icon = this.hasNerdFontInstalled ? getFileIcon(entry.file.path) : ""
-        icon = icon ? icon + " " : ""
         const filename = entry.file.path.split("/").pop() || ""
         const path = theme.fg(
           highlighted ? "accent" : "muted",
-          " " + marker + " " + icon + filename
+          " " + marker + " " + filename
         )
-        const stats = theme.fg("success", `+${entry.file.added}`) + " " + theme.fg("error", `−${entry.file.removed}`)
-        lines.push(truncateToWidth(path + " " + stats, width))
+        const diffStats = theme.fg("success", `+${entry.file.added}`) +
+          " " + theme.fg("error", `−${entry.file.removed}`)
+        lines.push(truncateToWidth(path + " " + diffStats, width))
       }
     }
 

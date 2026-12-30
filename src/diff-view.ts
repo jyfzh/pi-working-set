@@ -9,7 +9,6 @@ interface DiffViewOptions {
   path: string
   before: string[]
   after: string[]
-  hasNerdFontInstalled?: boolean
 }
 
 interface PaneLayout {
@@ -120,13 +119,11 @@ export class DiffView implements Component {
   private rightColors: DiffColor[] = []
   private scroll = 0
   private scrollX = 0
-  private readonly hasNerdFont: boolean
 
   constructor(theme: Theme, tui: TUI, options: DiffViewOptions) {
     this.theme = theme
     this.tui = tui
     this.path = options.path
-    this.hasNerdFont = options.hasNerdFontInstalled ?? false
     const lang = getLanguageFromPath(this.path)
     
     const beforeHighlighted = highlightCode(options.before.join("\n"), lang)
@@ -162,25 +159,7 @@ export class DiffView implements Component {
     const width = layout.leftWidth + layout.separatorWidth + layout.rightWidth
     const lines: string[] = []
 
-    const pipe = this.hasNerdFont
-      ? this.theme.fg("borderMuted", " │ ")
-      : this.theme.fg("borderMuted", " | ")
-
-    const title = this.theme.fg("accent", " Diff View")
-
-    const addedCount = this.rightColors.filter(c => c === "added").length
-    const removedCount = this.leftColors.filter(c => c === "removed").length
-
-    const stats = this.theme.fg("accent", ` ${addedCount + removedCount} changes `) +
-      (addedCount > 0 ? this.theme.fg("success", ` +${addedCount} `) : "") +
-      (removedCount > 0 ? this.theme.fg("error", ` -${removedCount} `) : "")
-
-    const hints = this.hasNerdFont
-      ? this.theme.fg("muted", " ↑↓/j/k : v-scroll │ ←→/h/l : h-scroll │ Esc : close ")
-      : this.theme.fg("muted", " ↑↓/j/k : v-scroll | ←→/h/l : h-scroll | Esc : close ")
-
-    const header = [title, stats, hints].join(pipe)
-    lines.push(truncateToWidth(header, width))
+    lines.push("")
     lines.push(truncateToWidth(this.theme.fg("borderMuted", "─".repeat(width)), width))
     lines.push(truncateToWidth(this.theme.fg("dim", " " + this.path), width))
     return lines

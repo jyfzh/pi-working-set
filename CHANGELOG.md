@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Review panel — interactive, keyboard-navigable TUI listing every file changed
   during the current pi session, grouped by directory, with add/remove line
-  counts and Nerd Font file-type icons.
+  counts.
 - Side-by-side diff view — before/after two-pane comparison with add/remove
   gutters, line numbers, vertical/horizontal scrolling, and theme-aware syntax
   highlighting.
@@ -24,8 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   start. `Alt+r` toggles focus between editor and panel.
 - Vim-style keybindings — `j`/`k`/`h`/`l`, arrow keys, `Page Up`/`Page Down`,
   `Enter`, and `Esc`.
-- Nerd Font support — file-type icons with auto-detection, installer, and
-  per-terminal configuration hints.
 - Hand-rolled LCS diff engine — zero runtime dependencies.
 - GitHub Actions CI — typecheck gate, npm publish and GitHub release on version
   tags.
