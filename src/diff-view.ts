@@ -18,6 +18,13 @@ interface PaneLayout {
   separatorWidth: number
 }
 
+export interface DiffChunk {
+  start: number
+  end: number
+  added: number
+  removed: number
+}
+
 function computeLayout(width: number, _terminalRows: number): PaneLayout {
   const height = DIFF_VISIBLE_LINES
   const leftWidth = Math.floor((width - SEPARATOR) / 2)
@@ -75,7 +82,8 @@ function renderPaneCell(
   paneWidth: number,
   theme: Theme,
   isLeftPane: boolean,
-  scrollX: number = 0): string {
+  scrollX: number = 0,
+  selected: boolean = false): string {
   const lineNumber = String(index + 1)
   const content = lines[index] ?? " "
   const color = colors[index]
@@ -102,7 +110,7 @@ function renderPaneCell(
     styledContent = bgPrefix + paddedContent.replace(/\x1b\[0m/g, `\x1b[0m${bgPrefix}`) + bgSuffix
   }
 
-  const gutter = theme.fg("dim", lineNumber) + " " +
+  const gutter = theme.fg(selected ? "accent" : "dim", lineNumber) + " " +
     theme.fg(color === "added" ? "success" : color === "removed" ? "error" : "muted", gutterMarker) + " "
 
   const scrolledContent = sliceFromVisibleOffset(styledContent, scrollX)
@@ -119,6 +127,8 @@ export class DiffView implements Component {
   private rightColors: DiffColor[] = []
   private scroll = 0
   private scrollX = 0
+  private chunks: DiffChunk[] = []
+  private selectedChunkIndex = 0
 
   constructor(theme: Theme, tui: TUI, options: DiffViewOptions) {
     this.theme = theme
@@ -151,6 +161,21 @@ export class DiffView implements Component {
           this.rightColors.push("removed")
       }
     }
+
+    let chunk: DiffChunk | null = null
+    for (let i = 0; i < this.leftColors.length; i++) {
+      const changed = this.leftColors[i] !== "match" || this.rightColors[i] !== "match"
+      if (!changed) {
+        if (chunk) this.chunks.push(chunk)
+        chunk = null
+        continue
+      }
+      if (!chunk) chunk = { start: i, end: i + 1, added: 0, removed: 0 }
+      else chunk.end = i + 1
+      if (this.rightColors[i] === "added") chunk.added++
+      if (this.leftColors[i] === "removed") chunk.removed++
+    }
+    if (chunk) this.chunks.push(chunk)
   }
 
   invalidate(): void { }
@@ -158,17 +183,33 @@ export class DiffView implements Component {
   private renderHeader(layout: PaneLayout): string[] {
     const width = layout.leftWidth + layout.separatorWidth + layout.rightWidth
     const lines: string[] = []
-
-    lines.push("")
+    const chunk = this.chunks[this.selectedChunkIndex]
+    const chunkLabel = chunk
+      ? `Chunk ${this.selectedChunkIndex + 1}/${this.chunks.length} +${chunk.added} −${chunk.removed}`
+      : "No changed chunks"
+    const longHint = `${chunkLabel} · ] [ select · k keep · u undo · a keep file · x undo file · Esc close`
+    const shortHint = `C${this.selectedChunkIndex + 1}/${this.chunks.length} +${chunk?.added ?? 0} −${chunk?.removed ?? 0} · [] nav · k keep · u undo · a file · x undo · Esc`
+    const hint = truncateToWidth(visibleWidth(longHint) <= width ? longHint : shortHint, width)
+    const hintWidth = visibleWidth(hint)
+    const pathWidth = Math.max(0, width - hintWidth - 1)
+    const path = truncateToWidth(this.theme.fg("dim", " " + this.path), pathWidth)
+    lines.push(
+      path +
+      " ".repeat(Math.max(0, width - visibleWidth(path) - hintWidth)) +
+      this.theme.fg("muted", hint)
+    )
     lines.push(truncateToWidth(this.theme.fg("borderMuted", "─".repeat(width)), width))
-    lines.push(truncateToWidth(this.theme.fg("dim", " " + this.path), width))
+    lines.push("")
     return lines
   }
 
   private renderRow(i: number, layout: PaneLayout): string {
-    const left = renderPaneCell(this.leftPane, this.leftColors, this.scroll + i, layout.leftWidth, this.theme, true, this.scrollX)
+    const row = this.scroll + i
+    const chunk = this.chunks[this.selectedChunkIndex]
+    const selected = !!chunk && row >= chunk.start && row < chunk.end
+    const left = renderPaneCell(this.leftPane, this.leftColors, row, layout.leftWidth, this.theme, true, this.scrollX, selected)
     const sep = this.theme.fg("borderMuted", " | ")
-    const right = renderPaneCell(this.rightPane, this.rightColors, this.scroll + i, layout.rightWidth, this.theme, false, this.scrollX)
+    const right = renderPaneCell(this.rightPane, this.rightColors, row, layout.rightWidth, this.theme, false, this.scrollX, selected)
     return left + sep + right
   }
 
@@ -197,6 +238,18 @@ export class DiffView implements Component {
     const maxScrollX = Math.max(0, maxContentWidth - paneContentWidth)
     this.scrollX = Math.max(0, Math.min(maxScrollX, this.scrollX + delta))
     this.tui.requestRender()
+  }
+
+  moveChunk(delta: number): void {
+    if (this.chunks.length === 0) return
+    this.selectedChunkIndex = Math.max(0, Math.min(this.chunks.length - 1, this.selectedChunkIndex + delta))
+    const selected = this.chunks[this.selectedChunkIndex]
+    this.scroll = Math.max(0, Math.min(selected.start, Math.max(0, this.leftPane.length - this.paneHeight())))
+    this.tui.requestRender()
+  }
+
+  getSelectedChunk(): DiffChunk | null {
+    return this.chunks[this.selectedChunkIndex] ?? null
   }
 
   render(width: number): string[] {

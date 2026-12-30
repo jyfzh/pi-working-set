@@ -24,9 +24,12 @@ pi install npm:@jyfzh/pi-working-set
 
 | Key | Action |
 | --- | --- |
-| `↑` / `↓` or `k` / `j` | Scroll vertically |
+| `↑` / `↓` or `j` | Scroll vertically |
 | `Page Up` / `Page Down` | Scroll by page |
 | `←` / `→` or `h` / `l` | Scroll horizontally |
+| `[` / `]` | Select previous / next changed chunk |
+| `k` / `u` | Keep / undo the selected chunk |
+| `a` / `x` | Keep / undo the entire file |
 | `Esc` | Close diff, return to panel |
 
 ## Features
