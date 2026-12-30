@@ -4,7 +4,7 @@ import { ReviewPanel, type ReviewFile } from "../panel"
 import { getChangeSize, getFileContent } from "../git"
 import { DiffView } from "../diff-view"
 import { readFile } from "fs/promises"
-import { join } from "path"
+import { isAbsolute, join, relative, resolve, sep } from "path"
 import { SessionTracker } from "../session"
 import { getTerminalHintForFontConfig, installNerdFont, isNerdFontConfiguredInTerminal, isNerdFontInstalled } from "../fonts"
 
@@ -103,16 +103,38 @@ export default function(pi: ExtensionAPI) {
 
   pi.on("tool_result", async (event, ctx) => {
     if (event.isError) return
-    if (event.toolName !== "write" && event.toolName !== "edit") return
-    const rawPath = (event.input as any)?.path as string | undefined
-    if (rawPath) {
-      // Normalize path to be relative to cwd (git diff --relative uses relative paths)
-      const path = rawPath.startsWith(ctx.cwd) ? rawPath.slice(ctx.cwd.length + 1) : rawPath
-      sessionTracker.trackFile(path)
-      pi.appendEntry("session-snapshot", sessionTracker.getSnapshot())
-      if (panel && panelVisible) {
-        await updatePanelFiles()
+    const changedPaths = new Set<string>()
+
+    if (event.toolName === "write" || event.toolName === "edit") {
+      const rawPath = (event.input as any)?.path
+      if (typeof rawPath === "string") changedPaths.add(rawPath)
+    } else if (event.toolName === "apply_patch") {
+      const input = event.input as any
+      // pi-codex-tools exposes apply_patch as a freeform tool, but its raw
+      // parameters are still provided to tool_result as { patch: string }.
+      // Accept a direct string too, for runtimes that preserve freeform input.
+      const patch = typeof input === "string" ? input : input?.patch
+      if (typeof patch === "string") {
+        for (const path of getApplyPatchPaths(patch)) changedPaths.add(path)
       }
+    } else {
+      return
+    }
+
+    let trackedAnyPath = false
+    for (const rawPath of changedPaths) {
+      const absolutePath = isAbsolute(rawPath) ? resolve(rawPath) : resolve(ctx.cwd, rawPath)
+      const path = relative(ctx.cwd, absolutePath)
+      // The review panel is git/cwd scoped. apply_patch permits absolute paths
+      // outside the workspace, which cannot be represented by its git diff.
+      if (!path || path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) continue
+      sessionTracker.trackFile(path)
+      trackedAnyPath = true
+    }
+
+    if (trackedAnyPath) {
+      pi.appendEntry("session-snapshot", sessionTracker.getSnapshot())
+      if (panel && panelVisible) await updatePanelFiles()
     }
   })
 
@@ -134,6 +156,36 @@ export default function(pi: ExtensionAPI) {
       }
     },
   })
+}
+
+/**
+ * Extract file paths from Codex's apply_patch format. A move changes both the
+ * source and destination, so both need to be included in session tracking.
+ */
+function getApplyPatchPaths(patch: string): string[] {
+  const paths = new Set<string>()
+  let updatingPath: string | undefined
+
+  for (const line of patch.split(/\r?\n/)) {
+    if (line.startsWith("*** Add File: ")) {
+      updatingPath = undefined
+      const path = line.slice("*** Add File: ".length).trim()
+      if (path) paths.add(path)
+    } else if (line.startsWith("*** Delete File: ")) {
+      updatingPath = undefined
+      const path = line.slice("*** Delete File: ".length).trim()
+      if (path) paths.add(path)
+    } else if (line.startsWith("*** Update File: ")) {
+      updatingPath = line.slice("*** Update File: ".length).trim()
+      if (updatingPath) paths.add(updatingPath)
+      else updatingPath = undefined
+    } else if (line.startsWith("*** Move to: ") && updatingPath) {
+      const destination = line.slice("*** Move to: ".length).trim()
+      if (destination) paths.add(destination)
+    }
+  }
+
+  return [...paths]
 }
 
 function handleTerminalInput(data: string): { consume?: boolean } | undefined {
